@@ -15,6 +15,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.PublicKeyCredential
@@ -77,7 +80,17 @@ class GetPasskeyActivity : AppCompatActivity() {
             }
         }
 
-        // Improved UI
+        // [Regent patch] WebAuthn-correct flow: the system credential picker
+        // has already shown the user the matching passkey before dispatching
+        // here. Now do user verification with a real BiometricPrompt, then
+        // produce the assertion. The original tap-to-confirm "Sign In"
+        // button is replaced by the OS biometric prompt — meaningful UV
+        // instead of a placebo button click.
+        runBiometricGate()
+        return
+
+        // [Regent patch — original UI below kept for reference; not reached]
+        @Suppress("UNREACHABLE_CODE")
         val layout = LinearLayout(this).apply {
             val padding = (32 * resources.displayMetrics.density).toInt()
             orientation = LinearLayout.VERTICAL
@@ -198,6 +211,48 @@ class GetPasskeyActivity : AppCompatActivity() {
         layout.isFocusable = true
         layout.isFocusableInTouchMode = true
         layout.requestFocus()
+    }
+
+    // [Regent patch] Trigger an OS BiometricPrompt before signing the
+    // assertion. Falls back to device credential (PIN/pattern/password) if
+    // biometrics are unavailable but a screen lock is set. If neither is
+    // available, fail closed — refuse to claim user-verified.
+    private fun runBiometricGate() {
+        val biometricManager = BiometricManager.from(this)
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val canAuth = biometricManager.canAuthenticate(allowed)
+        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+            Log.w(TAG, "Biometric/device-credential not available (canAuth=$canAuth) — refusing assertion")
+            setResult(Activity.RESULT_CANCELED)
+            finish()
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                handleAssertion()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                Log.w(TAG, "Biometric auth error $errorCode: $errString")
+                setResult(Activity.RESULT_CANCELED)
+                finish()
+            }
+
+            override fun onAuthenticationFailed() {
+                // No-op — let the user retry within the same prompt.
+            }
+        })
+
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Verify your identity")
+            .setSubtitle("Sign in to $displayOrigin")
+            .setAllowedAuthenticators(allowed)
+            .build()
+
+        prompt.authenticate(info)
     }
 
     @SuppressLint("RestrictedApi")

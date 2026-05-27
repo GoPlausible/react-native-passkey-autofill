@@ -15,6 +15,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.provider.PendingIntentHandler
@@ -80,7 +83,15 @@ class CreatePasskeyActivity : AppCompatActivity() {
             }
         }
 
-        // Improved UI
+        // [Regent patch] Replace tap-to-confirm "Create Passkey" button with
+        // a real BiometricPrompt. The system credential picker has already
+        // shown which RP is being enrolled — this is the user-verification
+        // step the spec actually expects.
+        runBiometricGate()
+        return
+
+        // [Regent patch — original UI below kept for reference; not reached]
+        @Suppress("UNREACHABLE_CODE")
         val layout = LinearLayout(this).apply {
             val padding = (32 * resources.displayMetrics.density).toInt()
             orientation = LinearLayout.VERTICAL
@@ -213,6 +224,37 @@ class CreatePasskeyActivity : AppCompatActivity() {
     }
 
     @SuppressLint("RestrictedApi")
+    // [Regent patch] BiometricPrompt gate before creating the new credential.
+    private fun runBiometricGate() {
+        val bm = BiometricManager.from(this)
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+            Log.w(TAG, "No biometric/device-credential available — refusing creation")
+            setResult(Activity.RESULT_CANCELED)
+            finish()
+            return
+        }
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                handleCreation()
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                Log.w(TAG, "Biometric auth error $errorCode: $errString")
+                setResult(Activity.RESULT_CANCELED)
+                finish()
+            }
+            override fun onAuthenticationFailed() { /* let user retry */ }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Verify your identity")
+            .setSubtitle("Create passkey for $displayOrigin")
+            .setAllowedAuthenticators(allowed)
+            .build()
+        prompt.authenticate(info)
+    }
+
     private fun handleCreation() {
         try {
             val req = request ?: throw IllegalStateException("No request found")
