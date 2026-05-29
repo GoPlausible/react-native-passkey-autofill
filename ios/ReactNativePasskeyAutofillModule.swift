@@ -29,6 +29,10 @@ public class ReactNativePasskeyAutofillModule: Module {
       // TODO: Implement for iOS
     }
 
+    AsyncFunction("removeCredential") { (id: String) in
+      // TODO: Implement for iOS
+    }
+
     AsyncFunction("configureIntentActions") { (getPasskeyAction: String, createPasskeyAction: String) in
       // TODO: Implement for iOS
     }

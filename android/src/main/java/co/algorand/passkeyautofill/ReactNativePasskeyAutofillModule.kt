@@ -74,6 +74,12 @@ class ReactNativePasskeyAutofillModule : Module() {
       credentialRepository.clearCredentials(context)
     }
 
+    AsyncFunction("removeCredential") { id: String ->
+      val context = (appContext.reactContext ?: appContext.hostingRuntimeContext) as? Context
+        ?: return@AsyncFunction Unit
+      credentialRepository.removeCredential(context, id)
+    }
+
     AsyncFunction("configureIntentActions") { getPasskeyAction: String, createPasskeyAction: String ->
       val context = (appContext.reactContext ?: appContext.hostingRuntimeContext) as? Context
       if (context != null) {

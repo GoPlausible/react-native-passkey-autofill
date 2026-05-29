@@ -8,6 +8,7 @@ declare class ReactNativePasskeyAutofillModule extends NativeModule<ReactNativeP
   getHdRootKeyId(): Promise<string | null>;
   configureIntentActions(getPasskeyAction: string, createPasskeyAction: string): Promise<void>;
   clearCredentials(): Promise<void>;
+  removeCredential(id: string): Promise<void>;
 }
 
 // This call loads the native module object from the JSI.

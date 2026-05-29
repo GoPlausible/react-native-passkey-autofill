@@ -45,6 +45,7 @@ interface CredentialRepository {
     fun getCreatePasskeyAction(context: Context): String?
     fun getGetPasskeyAction(context: Context): String?
     fun clearCredentials(context: Context)
+    fun removeCredential(context: Context, credentialId: String)
 
     companion object {
         const val TAG = "CredentialRepository"
@@ -432,12 +433,21 @@ class Repository() : CredentialRepository {
         try {
             val mmkvAutofill = getAutofillMMKV(context)
             mmkvAutofill.clearAll()
-            
+
             val mmkvPasskeys = getPasskeysMMKV(context)
             mmkvPasskeys.clearAll()
 
         } catch (e: Exception) {
             Log.e(CredentialRepository.TAG, "Error clearing credentials and secrets", e)
+        }
+    }
+
+    override fun removeCredential(context: Context, credentialId: String) {
+        try {
+            val mmkv = getPasskeysMMKV(context)
+            mmkv.removeValueForKey(credentialId)
+        } catch (e: Exception) {
+            Log.e(CredentialRepository.TAG, "Error removing credential $credentialId", e)
         }
     }
 
