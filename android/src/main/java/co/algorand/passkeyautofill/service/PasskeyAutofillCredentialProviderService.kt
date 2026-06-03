@@ -190,6 +190,11 @@ class PasskeyAutofillCredentialProviderService: CredentialProviderService() {
                         option
                     )
                         .setIcon(Icon.createWithResource(this, android.R.drawable.ic_lock_lock))
+                        // Let Credential Manager auto-select when this is the
+                        // only matching credential — skips the chooser sheet and
+                        // goes straight to the provider activity's biometric.
+                        // The chooser still appears when more than one matches.
+                        .setAutoSelectAllowed(true)
                         .build()
                     allEntries.add(entry)
                 } catch (e: Exception) {
